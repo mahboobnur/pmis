@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "pmis-demo-patients-v1";
+  const SESSION_STORAGE_KEY = "pmis-demo-session-v1";
   const DB_NAME = "pmis-demo-files-v1";
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
   const ALLOWED_EXTENSIONS = new Set([
@@ -395,6 +396,36 @@
     window.setTimeout(function () { element.remove(); }, 4200);
   }
 
+  function restoreDemoSession() {
+    try {
+      if (localStorage.getItem(SESSION_STORAGE_KEY) === "doctor") {
+        state.user = { name: "Dr. Maya Sen", role: "Healthcare professional" };
+      }
+    } catch (error) {
+      console.error("Could not restore PMIS demo session:", error);
+    }
+  }
+
+  function saveDemoSession() {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, "doctor");
+      return true;
+    } catch (error) {
+      console.error("Could not save PMIS demo session:", error);
+      return false;
+    }
+  }
+
+  function clearDemoSession() {
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      return true;
+    } catch (error) {
+      console.error("Could not clear PMIS demo session:", error);
+      return false;
+    }
+  }
+
   function renderLogin(errorMessage) {
     state.user = null;
     app.innerHTML = `
@@ -442,9 +473,11 @@
         console.error("Could not prepare PMIS sample attachments:", error);
         demoError = error;
       }
+      const sessionSaved = saveDemoSession();
       state.user = { name: "Dr. Maya Sen", role: "Healthcare professional" };
       state.page = "dashboard";
       render();
+      if (!sessionSaved) toast("Your sign-in could not be saved in this browser. You may need to sign in again after reloading.", true);
       if (demoError) toast("Demo sample attachments could not be prepared: " + demoError.message, true);
     });
   }
@@ -478,9 +511,11 @@
       </div>
       ${state.modal ? renderModal() : ""}`;
     app.querySelector('[data-action="logout"]').addEventListener("click", function () {
+      const sessionCleared = clearDemoSession();
       state.user = null;
       state.page = "dashboard";
       renderLogin();
+      if (!sessionCleared) toast("Could not clear the saved sign-in from this browser.", true);
     });
     bindGlobalActions();
     bindVideoFallback();
@@ -949,12 +984,14 @@
     if (state.modal.type === "preview") {
       const file = state.modal.file;
       const url = state.modal.url;
+      const isVideo = (file.type || "").startsWith("video/") || ["mp4", "webm", "mov", "avi"].includes(extension(file.name));
       let viewer = `<div class="preview-fallback">This format does not preview in this browser. Download the original file to open it with a compatible application.<br /><button type="button" class="button small" data-file-action="download" data-file-id="${escapeHtml(file.id)}">Download original</button></div>`;
       if (file.type === "application/pdf" || extension(file.name) === "pdf") viewer = `<iframe title="Preview ${escapeHtml(file.name)}" src="${url}"></iframe>`;
       else if ((file.type || "").startsWith("image/")) viewer = `<img src="${url}" alt="${escapeHtml(file.name)}" />`;
       else if (file.id === "DEMO-VIDEO-001") viewer = `<div class="demo-video-player"><canvas id="demo-video-canvas" width="720" height="405" aria-label="Animated synthetic video preview"></canvas><div class="demo-video-controls"><span class="pill">Synthetic preview</span><button type="button" class="button secondary small" id="demo-video-toggle">Pause</button></div><p>This animated sample is for testing the video viewer only. It contains no patient footage.</p></div>`;
       else if ((file.type || "").startsWith("video/")) viewer = `<video id="attachment-video" data-file-id="${escapeHtml(file.id)}" src="${url}" controls playsinline></video>`;
-      return `<div class="modal-backdrop" role="presentation"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><header class="modal-header"><div><h2 id="modal-title">${escapeHtml(file.name)}</h2><small class="muted">${prettySize(file.size)} · ${escapeHtml(file.context || "Patient attachment")}</small></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Close">${svg.close}</button></header><div class="modal-body">${viewer}</div></section></div>`;
+      const downloadButton = isVideo ? `<div class="preview-actions"><button type="button" class="button secondary small" data-file-action="download" data-file-id="${escapeHtml(file.id)}">Download video</button></div>` : "";
+      return `<div class="modal-backdrop" role="presentation"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><header class="modal-header"><div><h2 id="modal-title">${escapeHtml(file.name)}</h2><small class="muted">${prettySize(file.size)} · ${escapeHtml(file.context || "Patient attachment")}</small></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Close">${svg.close}</button></header><div class="modal-body">${viewer}${downloadButton}</div></section></div>`;
     }
     return "";
   }
@@ -1187,5 +1224,6 @@
   });
 
   demoAssetsPromise = ensureDemoAttachments();
-  renderLogin();
+  restoreDemoSession();
+  render();
 }());
