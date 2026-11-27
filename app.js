@@ -844,7 +844,8 @@
 
   function renderAttachment(file) {
     const ext = extension(file.name).toUpperCase();
-    return `<div class="attachment-item"><span class="file-type-icon">${escapeHtml(ext.slice(0, 4) || "FILE")}</span><span class="attachment-name"><strong title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</strong><small>${prettySize(file.size)} · Uploaded ${formatDate(file.uploadedAt)}</small></span><span class="attachment-actions"><button type="button" class="mini-action" data-file-action="preview" data-file-id="${escapeHtml(file.id)}">View</button><button type="button" class="mini-action" data-file-action="download" data-file-id="${escapeHtml(file.id)}">Save</button></span></div>`;
+    const downloadLabel = isVideoFile(file) ? "Download" : "Save";
+    return `<div class="attachment-item"><span class="file-type-icon">${escapeHtml(ext.slice(0, 4) || "FILE")}</span><span class="attachment-name"><strong title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</strong><small>${prettySize(file.size)} · Uploaded ${formatDate(file.uploadedAt)}</small></span><span class="attachment-actions"><button type="button" class="mini-action" data-file-action="preview" data-file-id="${escapeHtml(file.id)}">View</button><button type="button" class="mini-action" data-file-action="download" data-file-id="${escapeHtml(file.id)}">${downloadLabel}</button></span></div>`;
   }
 
   function renderAttachmentGroup(group) {
@@ -937,6 +938,10 @@
     return parts.length > 1 ? parts.pop() : "";
   }
 
+  function isVideoFile(file) {
+    return (file.type || "").startsWith("video/") || ["mp4", "webm", "mov", "avi"].includes(extension(file.name));
+  }
+
   function mimeForExtension(ext) {
     const types = {
       pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
@@ -984,13 +989,13 @@
     if (state.modal.type === "preview") {
       const file = state.modal.file;
       const url = state.modal.url;
-      const isVideo = (file.type || "").startsWith("video/") || ["mp4", "webm", "mov", "avi"].includes(extension(file.name));
+      const isVideo = isVideoFile(file);
       let viewer = `<div class="preview-fallback">This format does not preview in this browser. Download the original file to open it with a compatible application.<br /><button type="button" class="button small" data-file-action="download" data-file-id="${escapeHtml(file.id)}">Download original</button></div>`;
       if (file.type === "application/pdf" || extension(file.name) === "pdf") viewer = `<iframe title="Preview ${escapeHtml(file.name)}" src="${url}"></iframe>`;
       else if ((file.type || "").startsWith("image/")) viewer = `<img src="${url}" alt="${escapeHtml(file.name)}" />`;
       else if (file.id === "DEMO-VIDEO-001") viewer = `<div class="demo-video-player"><canvas id="demo-video-canvas" width="720" height="405" aria-label="Animated synthetic video preview"></canvas><div class="demo-video-controls"><span class="pill">Synthetic preview</span><button type="button" class="button secondary small" id="demo-video-toggle">Pause</button></div><p>This animated sample is for testing the video viewer only. It contains no patient footage.</p></div>`;
       else if ((file.type || "").startsWith("video/")) viewer = `<video id="attachment-video" data-file-id="${escapeHtml(file.id)}" src="${url}" controls playsinline></video>`;
-      const downloadButton = isVideo ? `<div class="preview-actions"><button type="button" class="button secondary small" data-file-action="download" data-file-id="${escapeHtml(file.id)}">Download video</button></div>` : "";
+      const downloadButton = isVideo ? `<div class="preview-actions"><a class="button secondary small" href="${url}" download="${escapeHtml(file.name)}">Download video</a></div>` : "";
       return `<div class="modal-backdrop" role="presentation"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><header class="modal-header"><div><h2 id="modal-title">${escapeHtml(file.name)}</h2><small class="muted">${prettySize(file.size)} · ${escapeHtml(file.context || "Patient attachment")}</small></div><button class="icon-button" type="button" data-action="close-modal" aria-label="Close">${svg.close}</button></header><div class="modal-body">${viewer}${downloadButton}</div></section></div>`;
     }
     return "";
