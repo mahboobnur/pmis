@@ -44,6 +44,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .login-art:after { width: 360px; height: 360px; right: -120px; bottom: -100px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-family: Manrope, sans-serif; font-size: 21px; font-weight: 800; letter-spacing: -.05em; }
 .brand-mark { display: grid; width: 35px; height: 35px; place-items: center; border: 1px solid rgba(255,255,255,.55); border-radius: 11px; font-size: 17px; }
+.brand-logo { width: 104px; height: 104px; flex: 0 0 auto; border: 0; border-radius: 50%; object-fit: contain; background: transparent; }
+.brand-copy { display: block; min-width: 0; max-width: 220px; font-size: 14px; line-height: 1.18; font-weight: 800; letter-spacing: -.02em; }
 .login-art-copy { position: relative; z-index: 1; max-width: 500px; margin: auto 0; }
 .login-art-copy h1 { max-width: 460px; margin: 14px 0; font-family: Manrope, sans-serif; font-size: clamp(38px, 5vw, 64px); line-height: 1.08; letter-spacing: -.055em; }
 .login-art-copy p { max-width: 420px; color: rgba(255,255,255,.78); font-size: 16px; line-height: 1.7; }
@@ -72,6 +74,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .sidebar { position: sticky; top: 0; display: flex; height: 100vh; flex-direction: column; padding: 22px 14px; color: white; background: linear-gradient(180deg, #087f8c, #07545f); }
 .sidebar .brand { padding: 0 9px 27px; font-size: 18px; }
 .sidebar .brand-mark { width: 31px; height: 31px; font-size: 14px; }
+.sidebar .brand-logo { width: 76px; height: 76px; }
+.sidebar .brand-copy { max-width: 128px; font-size: 10px; }
 .nav-caption { padding: 9px 11px; color: rgba(255,255,255,.5); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .nav-list { display: grid; gap: 5px; }
 .nav-item { display: flex; align-items: center; gap: 11px; width: 100%; border: 0; border-radius: 9px; padding: 11px 12px; color: rgba(255,255,255,.75); background: transparent; text-align: left; font-size: 13px; font-weight: 600; }

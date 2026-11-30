@@ -164,7 +164,7 @@
     const reportLines = [
       "BT",
       "/F1 20 Tf",
-      "50 740 Td (PMIS DEMO DIAGNOSTIC REPORT) Tj",
+      "50 740 Td (ORTHOPEDIC ONCOLOGY DEMO DIAGNOSTIC REPORT) Tj",
       "/F1 12 Tf",
       "0 -32 Td (SYNTHETIC TEST FILE - NOT FOR CLINICAL USE) Tj",
       "0 -42 Td (Patient: Amina Rahman) Tj",
@@ -431,14 +431,14 @@
     app.innerHTML = `
       <section class="login-page">
         <div class="login-art">
-          <div class="brand"><span class="brand-mark">✚</span><span>PMIS</span></div>
+          <div class="brand"><img class="brand-logo" src="./assets/orthopedic-oncology-logo.png?v=purple2" alt="Orthopedic Oncology and Musculoskeletal Tumor Patient Database logo" /><span class="brand-copy">Orthopedic Oncology<br />Musculoskeletal Tumor<br />Patient Database</span></div>
           <div class="login-art-copy">
             <span class="eyebrow" style="color:#b9efea">PATIENT MANAGEMENT</span>
             <h1>Better care starts with a clearer picture.</h1>
             <p>Find the right record quickly. Keep every visit and attachment together, right where your team needs it.</p>
             <div class="art-tags"><span>Quick patient search</span><span>One connected history</span><span>Files in context</span></div>
           </div>
-          <div class="login-foot">Patient Management Information System · Demo workspace</div>
+          <div class="login-foot">Orthopedic Oncology & Musculoskeletal Tumor Patient Database · Demo workspace</div>
         </div>
         <div class="login-panel">
           <form id="login-form" class="login-form">
@@ -491,7 +491,7 @@
     app.innerHTML = `
       <div class="app-shell">
         <aside class="sidebar">
-          <div class="brand"><span class="brand-mark">✚</span><span>PMIS</span></div>
+          <div class="brand"><img class="brand-logo" src="./assets/orthopedic-oncology-logo.png?v=purple2" alt="" /><span class="brand-copy">Orthopedic Oncology<br />Musculoskeletal Tumor<br />Patient Database</span></div>
           <div class="nav-caption">Workspace</div>
           <nav class="nav-list" aria-label="Main navigation">
             ${nav.map(function (item) { return `<button type="button" class="nav-item ${state.page === item[0] || (state.page === "profile" && item[0] === "patients") ? "active" : ""}" data-page="${item[0]}"><span class="nav-icon">${item[1]}</span>${item[2]}</button>`; }).join("")}

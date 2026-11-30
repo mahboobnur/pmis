@@ -1,4 +1,4 @@
-# PMIS demo
+# Orthopedic Oncology & Musculoskeletal Tumor Patient Database demo
 
 A lightweight browser-based prototype of the Patient Management Information System. It has no package or build dependencies.
 
