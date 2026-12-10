@@ -18,9 +18,9 @@ The deployed demo is available at [https://pmis-sooty-nine.vercel.app](https://p
 
 ## Demo sign-in
 
-- User ID: `doctor`
-- Password: `demo123`
-- The demo remembers sign-in in this browser until you sign out or clear its site data. This is a convenience for the prototype, not secure authentication.
+- Email: `admin@oomptd.com`
+- Password: `Admin@123`
+- The initial administrator account is created in browser storage on each browser: `admin@oomptd.com` / `Admin@123`. The administrator can add users from **Manage users**; they sign in with their email and password. Accounts and profile images are stored locally in each browser. Passwords are PBKDF2 hashed, but this static prototype has no server-side authentication or shared user database.
 
 ## Included flows
 
@@ -30,8 +30,9 @@ The deployed demo is available at [https://pmis-sooty-nine.vercel.app](https://p
 - Save supported documents, spreadsheets, images, and video in this browser; view supported PDFs/images/video and download the original from the patient record or viewer.
 - Open the seeded fictional diagnostic report, sample image, and animated video-preview demo on Amina Rahman's profile.
 - Use `Ctrl+K` / `Cmd+K` to jump to patient search.
+- Administrators can assign User or Administrator roles when creating accounts and update other users’ roles from **Manage users**.
 
-The seeded OPD patient and visit records are imported from the supplied workbook and include identifiable clinical information. The demo report, image, and video are synthetic placeholders. Patient metadata is stored in this browser's local storage and file contents in IndexedDB. This is a UI/workflow prototype, not a production clinical system: it does not provide server-side authentication or authorization, encrypted shared storage, malware scanning, audit logging, backups, or production privacy controls.
+The seeded OPD patient and visit records are imported from the supplied workbook and include identifiable clinical information. The demo report, image, and video are synthetic placeholders. Patient metadata is stored in this browser's local storage and file contents in IndexedDB. This is a UI/workflow prototype, not a production clinical system: it does not provide server-side authentication or authorization, encrypted shared storage, malware scanning, audit logging, backups, or production privacy controls. Locally created accounts only work in the browser where they were created.
 
 ## Demo record shape
 

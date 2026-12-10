@@ -3,10 +3,11 @@
 
   const STORAGE_KEY = "pmis-demo-patients-v2";
   const SESSION_STORAGE_KEY = "pmis-demo-session-v1";
+  const USERS_STORAGE_KEY = "pmis-demo-users-v1";
   const DB_NAME = "pmis-demo-files-v1";
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
   const ALLOWED_EXTENSIONS = new Set([
-    "doc", "docx", "pdf", "xls", "xlsx", "csv",
+    "doc", "docx", "pdf", "ppt", "pptx", "xls", "xlsx", "csv",
     "jpg", "jpeg", "png", "gif", "bmp", "webp",
     "mp4", "webm", "mov", "avi"
   ]);
@@ -18,6 +19,8 @@
     query: "",
     patientId: null,
     listQuery: "",
+    listDateFrom: "",
+    listDateTo: "",
     modal: null,
     objectUrls: [],
     pendingFiles: [],
@@ -43,6 +46,12 @@
     return String(name || "?").trim().split(/\s+/).slice(0, 2).map(function (part) {
       return part.charAt(0).toUpperCase();
     }).join("");
+  }
+
+  function userAvatar(className) {
+    return state.user.image
+      ? `<img class="${className} avatar-photo" src="${escapeHtml(state.user.image)}" alt="${escapeHtml(state.user.name)} profile photo" />`
+      : `<span class="${className}">${initials(state.user.name)}</span>`;
   }
 
   function formatDate(value, options) {
@@ -6829,17 +6838,15 @@
 
   function restoreDemoSession() {
     try {
-      if (localStorage.getItem(SESSION_STORAGE_KEY) === "doctor") {
-        state.user = { name: "Dr. Maya Sen", role: "Healthcare professional" };
+      const saved = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (saved && saved !== "doctor") {
+        const user = getUsers().find(function (item) { return item.id === saved; });
+        if (user) state.user = { id: user.id, name: user.name, role: user.role, email: user.email, image: user.image };
       }
-    } catch (error) {
-      console.error("Could not restore PMIS demo session:", error);
-    }
-  }
-
-  function saveDemoSession() {
+    } catch (error) { console.error("Could not restore PMIS session:", error); }
+  }  function saveDemoSession() {
     try {
-      localStorage.setItem(SESSION_STORAGE_KEY, "doctor");
+      localStorage.setItem(SESSION_STORAGE_KEY, state.user && state.user.id ? state.user.id : "");
       return true;
     } catch (error) {
       console.error("Could not save PMIS demo session:", error);
@@ -6857,6 +6864,23 @@
     }
   }
 
+  function getUsers() { try { return JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || "[]"); } catch (error) { return []; } }
+  function saveUsers(users) { localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users)); }
+  function seedInitialAdmin() {
+    const email = "admin@oomptd.com";
+    const users = getUsers();
+    const existing = users.find(function (item) { return item.email === email; });
+    const account = { id: existing ? existing.id : "oomptd-initial-admin", name: "Admin", email: email, role: "Administrator", salt: "oomptd-initial-admin-v1", passwordHash: "773578b81604747abd63c34bfbc055b1ed40206719b16289791de38de5429fdc", image: existing ? existing.image : "", createdAt: existing ? existing.createdAt : new Date().toISOString() };
+    if (existing) users[users.indexOf(existing)] = account;
+    else users.push(account);
+    saveUsers(users);
+  }
+  function hashPassword(password, salt) {
+    const encoder = new TextEncoder();
+    return crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]).then(function (key) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", salt: encoder.encode(salt), iterations: 120000, hash: "SHA-256" }, key, 256);
+    }).then(function (bits) { return Array.from(new Uint8Array(bits)).map(function (n) { return n.toString(16).padStart(2, "0"); }).join(""); });
+  }
   function renderLogin(errorMessage) {
     state.user = null;
     app.innerHTML = `
@@ -6878,25 +6902,27 @@
             <p>Enter your workspace credentials to continue.</p>
             ${errorMessage ? `<div class="login-error" role="alert">${escapeHtml(errorMessage)}</div>` : ""}
             <div class="field">
-              <label for="username">User ID or username</label>
-              <div class="input-wrap"><span class="input-icon">♙</span><input id="username" name="username" autocomplete="username" placeholder="Enter your user ID" required /></div>
+              <label for="username">Email</label>
+              <div class="input-wrap"><span class="input-icon">♙</span><input id="username" name="username" autocomplete="username" type="email" placeholder="name@example.com" required /></div>
             </div>
             <div class="field">
               <label for="password">Password</label>
               <div class="input-wrap"><span class="input-icon">⌑</span><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required /></div>
             </div>
             <button class="button" type="submit">Sign in <span aria-hidden="true">${svg.arrow}</span></button>
-            <div class="demo-note"><strong>Demo sign-in</strong><br />User ID: <code>doctor</code> &nbsp; Password: <code>demo123</code><br />Sample records are fictional and stored only in this browser.</div>
+
           </form>
         </div>
       </section>`;
     document.getElementById("login-form").addEventListener("submit", async function (event) {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
-      if (String(data.get("username")).trim().toLowerCase() !== "doctor" || String(data.get("password")) !== "demo123") {
-        renderLogin("Those credentials didn't match. Please try again.");
-        return;
-      }
+      const email = String(data.get("username")).trim().toLowerCase();
+      const password = String(data.get("password"));
+      const user = getUsers().find(function (item) { return item.email === email; });
+      const valid = !!user && await hashPassword(password, user.salt) === user.passwordHash;
+      if (!valid) { renderLogin("Those credentials didn't match. Please try again."); return; }
+      if (user) state.user = { id: user.id, name: user.name, role: user.role, email: user.email, image: user.image };
       let demoError = null;
       try {
         await demoAssetsPromise;
@@ -6905,7 +6931,6 @@
         demoError = error;
       }
       const sessionSaved = saveDemoSession();
-      state.user = { name: "Dr. Maya Sen", role: "Healthcare professional" };
       state.page = "dashboard";
       render();
       if (!sessionSaved) toast("Your sign-in could not be saved in this browser. You may need to sign in again after reloading.", true);
@@ -6915,10 +6940,11 @@
 
   function shell(content, title) {
     const nav = [
-      ["dashboard", svg.home, "Overview"],
+      ["dashboard", svg.home, "Home"],
       ["patients", svg.patients, "Patients"],
       ["new-patient", svg.plus, "New patient"]
     ];
+    if (state.user.role === "Administrator") nav.push(["admin-users", "♙", "Manage users"]);
     app.innerHTML = `
       <div class="app-shell">
         <aside class="sidebar">
@@ -6928,14 +6954,14 @@
             ${nav.map(function (item) { return `<button type="button" class="nav-item ${state.page === item[0] || (state.page === "profile" && item[0] === "patients") ? "active" : ""}" data-page="${item[0]}"><span class="nav-icon">${item[1]}</span>${item[2]}</button>`; }).join("")}
           </nav>
           <div class="sidebar-bottom">
-            <div class="local-badge"><strong>Demo data only</strong>Records and files stay in this browser. Do not enter real patient information.</div>
-            <div class="user-mini"><span class="avatar">${initials(state.user.name)}</span><span class="user-mini-text">${escapeHtml(state.user.name)}<small>${escapeHtml(state.user.role)}</small></span><button class="logout-button" type="button" data-action="logout" aria-label="Sign out" title="Sign out">${svg.logout}</button></div>
+
+            <div class="user-mini">${userAvatar("avatar")}<span class="user-mini-text">${escapeHtml(state.user.name)}<small>${escapeHtml(state.user.role)}</small></span><button class="logout-button" type="button" data-action="logout" aria-label="Sign out" title="Sign out">${svg.logout}</button></div>
           </div>
         </aside>
         <section class="main-column">
           <header class="topbar">
             <div class="crumbs"><span>Workspace</span><span aria-hidden="true">/</span><strong>${escapeHtml(title)}</strong></div>
-            <div class="topbar-right"><span class="quick-search-hint">Quick search <kbd>Ctrl</kbd> <kbd>K</kbd></span><span class="avatar">${initials(state.user.name)}</span></div>
+            <div class="topbar-right"><span class="quick-search-hint">Quick search <kbd>Ctrl</kbd> <kbd>K</kbd></span>${userAvatar("avatar")}</div>
           </header>
           <main class="main-content">${content}</main>
         </section>
@@ -6955,6 +6981,7 @@
     if (state.page === "patients") bindPatientList();
     if (state.page === "new-patient") bindNewPatient();
     if (state.page === "profile") bindProfile();
+    if (state.page === "admin-users") bindAdminUsers();
   }
 
   function renderDashboard() {
@@ -7086,17 +7113,22 @@
   function renderPatientList() {
     const query = state.listQuery.trim().toLowerCase();
     const filtered = patients.filter(function (patient) {
-      return !query || [patient.name, patient.registrationNo, patient.id, patient.phone].some(function (value) {
+      const textMatches = !query || [patient.name, patient.registrationNo, patient.id, patient.phone].some(function (value) {
         return String(value || "").toLowerCase().includes(query);
       });
+      const latest = patient.entries.slice().sort(function (a, b) { return new Date(b.date) - new Date(a.date); })[0];
+      const updatedDate = String(latest ? latest.date : patient.createdAt || "").slice(0, 10);
+      const afterStart = !state.listDateFrom || updatedDate >= state.listDateFrom;
+      const beforeEnd = !state.listDateTo || updatedDate <= state.listDateTo;
+      return textMatches && afterStart && beforeEnd;
     });
     return `<div class="page-heading"><div><span class="eyebrow">RECORDS</span><h1>Patients</h1><p>Search and open patient records without leaving the list.</p></div><div class="heading-actions"><button class="button" type="button" data-page="new-patient">${svg.plus} New patient</button></div></div>
       <section class="surface search-panel">
-        <div class="toolbar"><input id="patient-list-filter" class="search-input" value="${escapeHtml(state.listQuery)}" placeholder="Filter by name, Reg No, Patient ID or phone…" aria-label="Filter patient list" /><span class="list-count">${filtered.length} ${filtered.length === 1 ? "patient" : "patients"}</span></div>
+        <div class="toolbar patient-list-toolbar"><input id="patient-list-filter" class="search-input" value="${escapeHtml(state.listQuery)}" placeholder="Filter by name, Reg No, Patient ID or phone…" aria-label="Filter patient list" /><label class="date-filter-field" for="patient-date-from"><span>From</span><input id="patient-date-from" class="search-input" type="date" value="${escapeHtml(state.listDateFrom)}" aria-label="Updated from date" /></label><label class="date-filter-field" for="patient-date-to"><span>To</span><input id="patient-date-to" class="search-input" type="date" value="${escapeHtml(state.listDateTo)}" aria-label="Updated to date" /></label><span class="list-count">${filtered.length} ${filtered.length === 1 ? "patient" : "patients"}</span></div>
         ${filtered.length ? `<div class="table-wrap"><table><thead><tr><th>Patient ID</th><th>Reg No</th><th>Patient name</th><th>Phone</th><th>Entries</th><th>Last updated</th><th></th></tr></thead><tbody>${filtered.map(function (patient) {
           const latest = patient.entries.slice().sort(function (a, b) { return new Date(b.date) - new Date(a.date); })[0];
           return `<tr><td><span class="id-text">${escapeHtml(patient.id)}</span></td><td>${escapeHtml(patient.registrationNo || "—")}</td><td><button type="button" class="patient-link" data-open-patient="${escapeHtml(patient.id)}">${escapeHtml(patient.name)}</button></td><td>${escapeHtml(patient.phone || "—")}</td><td>${patient.entries.length}</td><td>${latest ? formatDate(latest.date) : formatDate(patient.createdAt)}</td><td><button class="table-action" type="button" data-open-patient="${escapeHtml(patient.id)}">Open ${svg.arrow}</button></td></tr>`;
-        }).join("")}</tbody></table></div>` : `<div class="empty-state"><strong>No patients found</strong>Try a different search or register a new patient.</div>`}
+        }).join("")}</tbody></table></div>` : `<div class="empty-state"><strong>No patients found</strong>Try different search terms or dates, or register a new patient.</div>`}
       </section>`;
   }
 
@@ -7109,6 +7141,14 @@
       const next = document.getElementById("patient-list-filter");
       next.focus();
       next.setSelectionRange(cursor, cursor);
+    });
+    ["patient-date-from", "patient-date-to"].forEach(function (id) {
+      const dateInput = document.getElementById(id);
+      dateInput.addEventListener("change", function () {
+        state.listDateFrom = document.getElementById("patient-date-from").value;
+        state.listDateTo = document.getElementById("patient-date-to").value;
+        render();
+      });
     });
     bindOpenPatientButtons();
   }
@@ -7132,19 +7172,24 @@
         <div class="section-title"><div><h2>Patient information</h2><p>Patient ID and creation time are generated when you save.</p></div></div>
         <div class="form-grid">
           <div class="field"><label for="patient-name">Patient name <span class="required">*</span></label><input id="patient-name" name="name" required maxlength="120" placeholder="Enter full name" /></div>
+          <div class="field full"><label for="patient-photo-new">Patient profile picture</label><input id="patient-photo-new" type="file" accept="image/*" /><small class="muted">JPG, PNG, GIF or WebP · Up to 5 MB</small></div>
           <div class="field"><label for="patient-registration">Registration number</label><input id="patient-registration" name="registrationNo" maxlength="40" placeholder="Hospital registration number" /></div>
+          <div class="field"><label for="patient-nid">NID number</label><input id="patient-nid" name="nidNumber" maxlength="40" placeholder="National ID number" /></div>
+          <div class="field"><label for="patient-health-card">Health Card Number</label><input id="patient-health-card" name="healthCardNumber" maxlength="60" placeholder="Health card number" /></div>
           <div class="field"><label for="patient-phone">Phone number</label><input id="patient-phone" name="phone" maxlength="32" placeholder="e.g. +880 1712-345678" /></div>
           <div class="field"><label for="patient-gender">Gender</label><select id="patient-gender" name="gender"><option value="">Not specified</option><option>Female</option><option>Male</option><option>Other</option></select></div>
           <div class="field"><label for="patient-email">Email address</label><input id="patient-email" name="email" type="email" maxlength="160" placeholder="name@example.com" /></div>
           <div class="field"><label for="patient-dob">Date of birth</label><input id="patient-dob" name="dob" type="date" /></div>
-          <div class="field"><label for="patient-age">Age at visit</label><input id="patient-age" name="ageAtVisit" maxlength="32" placeholder="e.g. 10 or 6 months" /></div>
+          <div class="field"><label for="patient-age">Age</label><input id="patient-age" name="ageAtVisit" maxlength="32" placeholder="e.g. 10 or 6 months" /></div>
           <div class="field"><label for="patient-entry-date">Visit date</label><input id="patient-entry-date" name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" /></div>
           <div class="field"><label for="patient-record-type">Record type</label><select id="patient-record-type" name="recordType"><option>OPD</option><option>Admitted</option></select></div>
           <div class="field"><label for="patient-bed-no">Bed number</label><input id="patient-bed-no" name="bedNo" maxlength="40" /></div>
           <div class="field full"><label for="patient-history">Medical history</label><textarea id="patient-history" name="history" maxlength="3000" placeholder="Relevant history for this visit"></textarea></div>
+          <div class="field full"><label for="patient-treatment-history">Treatment History</label><textarea id="patient-treatment-history" name="treatmentHistory" maxlength="3000" placeholder="Previous and current treatment history"></textarea></div>
+          <div class="field full"><label for="patient-operation-note">Operation Note</label><textarea id="patient-operation-note" name="operationNote" maxlength="3000" placeholder="Operation details and notes"></textarea></div>
           <div class="field full"><label for="patient-diagnosis">Diagnosis</label><input id="patient-diagnosis" name="diagnosis" maxlength="500" placeholder="Diagnosis or reason for visit" /></div>
           <div class="field full"><label for="patient-plan">Plan</label><textarea id="patient-plan" name="plan" maxlength="3000" placeholder="Investigation, treatment or follow-up plan"></textarea></div>
-          <div class="field full"><label for="new-files">Documents and media</label><label class="upload-drop" for="new-files"><span><strong>＋ Add files</strong><small>PDF, Word, Excel, images or video · Up to 25 MB per file</small></span></label><input class="file-input" id="new-files" type="file" multiple accept=".doc,.docx,.pdf,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.mp4,.webm,.mov,.avi" /><div id="selected-files" class="selected-files">No files selected</div></div>
+          <div class="field full"><label for="new-files">Documents and media</label><label class="upload-drop" for="new-files"><span><strong>＋ Add files</strong><small>PDF, Word, PowerPoint, Excel, images or video · Up to 25 MB per file</small></span></label><input class="file-input" id="new-files" type="file" multiple accept=".doc,.docx,.pdf,.ppt,.pptx,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.mp4,.webm,.mov,.avi" /><div id="selected-files" class="selected-files">No files selected</div></div>
         </div>
         <p class="form-hint">Possible matches are checked by name, registration number and phone number. Patient ID is generated by this demo.</p>
         <div id="duplicate-warning"></div>
@@ -7184,14 +7229,24 @@
       const name = String(data.get("name")).trim();
       const phone = String(data.get("phone") || "").trim();
       if (!name) return;
+      const photoFile = document.getElementById("patient-photo-new").files[0] || null;
+      if (photoFile && (!photoFile.type.startsWith("image/") || photoFile.size > 5 * 1024 * 1024)) {
+        toast("Choose an image file up to 5 MB for the profile picture.", true);
+        return;
+      }
       if (!await validateFiles(state.pendingFiles)) return;
       const patient = {
         id: nextId("patient"), registrationNo: String(data.get("registrationNo") || "").trim(),
+        nidNumber: String(data.get("nidNumber") || "").trim(), healthCardNumber: String(data.get("healthCardNumber") || "").trim(),
         name: name, phone: phone, gender: String(data.get("gender") || ""),
         email: String(data.get("email") || "").trim(), dob: String(data.get("dob") || ""),
         createdAt: new Date().toISOString(), entries: []
       };
-      if (String(data.get("history")).trim() || String(data.get("diagnosis")).trim() ||
+      if (photoFile) {
+        patient.photoId = "patient-photo-" + patient.id;
+        try { await storeFile(patient.photoId, photoFile); } catch (error) { toast("Could not save the profile picture: " + error.message, true); return; }
+      }
+      if (String(data.get("history")).trim() || String(data.get("treatmentHistory")).trim() || String(data.get("operationNote")).trim() || String(data.get("diagnosis")).trim() ||
           String(data.get("plan")).trim() || String(data.get("bedNo")).trim() ||
           String(data.get("ageAtVisit")).trim() || String(data.get("recordType")) !== "OPD" ||
           state.pendingFiles.length) {
@@ -7201,7 +7256,7 @@
           ageAtVisit: String(data.get("ageAtVisit") || "").trim(),
           recordType: String(data.get("recordType") || "OPD"),
           bedNo: String(data.get("bedNo") || "").trim(),
-          history: String(data.get("history")).trim(), diagnosis: String(data.get("diagnosis")).trim(),
+          history: String(data.get("history")).trim(), treatmentHistory: String(data.get("treatmentHistory")).trim(), operationNote: String(data.get("operationNote")).trim(), diagnosis: String(data.get("diagnosis")).trim(),
           plan: String(data.get("plan") || "").trim(),
           createdAt: new Date().toISOString(), attachments: []
         };
@@ -7257,10 +7312,12 @@
     attachmentGroups.sort(function (a, b) { return new Date(b.date || 0) - new Date(a.date || 0); });
     const attachmentCount = attachmentGroups.reduce(function (total, group) { return total + group.files.length; }, 0);
     return `<div class="page-heading"><div><span class="eyebrow">PATIENT RECORD</span><h1>Patient profile</h1><p>History, diagnoses and files stay connected to this patient.</p></div><div class="heading-actions"><button class="button secondary" type="button" data-page="patients">← Patient list</button><button class="button" type="button" data-action="add-entry">${svg.plus} Add medical entry</button></div></div>
-      <section class="surface profile-top"><div class="profile-person"><span class="avatar">${initials(patient.name)}</span><div><h2>${escapeHtml(patient.name)}</h2><p>${escapeHtml(patient.id)}${patient.registrationNo ? " · Reg No " + escapeHtml(patient.registrationNo) : ""}${patient.phone ? " · " + escapeHtml(patient.phone) : ""}</p></div></div><span class="pill">Active record</span></section>
+      <section class="surface profile-top"><div class="profile-person"><span class="avatar profile-avatar" data-profile-avatar>${initials(patient.name)}<img data-profile-photo alt="" hidden /></span><div><h2>${escapeHtml(patient.name)}</h2><p>${escapeHtml(patient.id)}${patient.registrationNo ? " · Reg No " + escapeHtml(patient.registrationNo) : ""}${patient.phone ? " · " + escapeHtml(patient.phone) : ""}</p></div></div><div class="profile-header-actions"><label class="button secondary small" for="patient-photo">Upload photo</label><input id="patient-photo" class="file-input" type="file" accept="image/*" /><span class="pill">Active record</span></div></section>
       <section class="profile-meta">
         <div class="surface meta-card"><small>Patient ID</small><strong class="id-text">${escapeHtml(patient.id)}</strong></div>
         <div class="surface meta-card"><small>Registration number</small><strong>${escapeHtml(patient.registrationNo || "Not provided")}</strong></div>
+        <div class="surface meta-card"><small>NID number</small><strong>${escapeHtml(patient.nidNumber || "Not provided")}</strong></div>
+        <div class="surface meta-card"><small>Health Card Number</small><strong>${escapeHtml(patient.healthCardNumber || "Not provided")}</strong></div>
         <div class="surface meta-card"><small>Phone number</small><strong>${escapeHtml(patient.phone || "Not provided")}</strong></div>
         <div class="surface meta-card"><small>Gender</small><strong>${escapeHtml(patient.gender || "Not provided")}</strong></div>
         <div class="surface meta-card"><small>Email address</small><strong>${escapeHtml(patient.email || "Not provided")}</strong></div>
@@ -7274,7 +7331,7 @@
         </div>
         <div class="surface content-card"><div class="section-title"><div><h2>Documents & media</h2><p>${attachmentCount} ${attachmentCount === 1 ? "file" : "files"} · grouped by entry date and Diagnosis ID</p></div></div>
           ${attachmentGroups.length ? `<div class="attachment-date-groups">${attachmentGroups.map(function (group) { return renderAttachmentGroup(group); }).join("")}</div>` : `<div class="empty-state"><span class="empty-icon">▤</span><strong>No files attached</strong>Upload a document or media file to keep it with this record.</div>`}
-          <div class="profile-upload"><label class="upload-drop" for="profile-files"><span><strong>＋ Upload files</strong><small>Files will be linked to this patient</small></span></label><input id="profile-files" class="file-input" type="file" multiple accept=".doc,.docx,.pdf,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.mp4,.webm,.mov,.avi" /></div>
+          <div class="profile-upload"><label class="upload-drop" for="profile-files"><span><strong>＋ Upload files</strong><small>Files will be linked to this patient</small></span></label><input id="profile-files" class="file-input" type="file" multiple accept=".doc,.docx,.pdf,.ppt,.pptx,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.mp4,.webm,.mov,.avi" /></div>
           <p class="detail-note" style="margin-top:11px">PDFs, images and supported video can preview in the browser. Other formats can be downloaded. Files stay in this browser demo only.</p>
         </div>
       </section>`;
@@ -7291,8 +7348,10 @@
         <span class="timeline-card-footer"><span>${files.length ? files.length + (files.length === 1 ? " attached file" : " attached files") : "No attached files"}</span><span class="timeline-toggle-label"><span class="timeline-toggle-text">${expanded ? "Hide details & files" : "Show details & files"}</span><span class="timeline-toggle-icon">${expanded ? "−" : "+"}</span></span></span>
       </button>
       <div class="timeline-entry-details" id="${escapeHtml(detailsId)}" ${expanded ? "" : "hidden"}>
-        <div class="entry-detail-grid"><span><small>Entry ID</small><strong>${escapeHtml(entry.id)}</strong></span><span><small>Age at visit</small><strong>${escapeHtml(entry.ageAtVisit || "Not recorded")}</strong></span><span><small>Record type</small><strong>${escapeHtml(entry.recordType || "Not recorded")}</strong></span><span><small>Bed number</small><strong>${escapeHtml(entry.bedNo || "Not recorded")}</strong></span><span><small>Created</small><strong>${formatDate(entry.createdAt, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</strong></span></div>
+        <div class="entry-detail-grid"><span><small>Entry ID</small><strong>${escapeHtml(entry.id)}</strong></span><span><small>Age</small><strong>${escapeHtml(entry.ageAtVisit || "Not recorded")}</strong></span><span><small>Record type</small><strong>${escapeHtml(entry.recordType || "Not recorded")}</strong></span><span><small>Bed number</small><strong>${escapeHtml(entry.bedNo || "Not recorded")}</strong></span><span><small>Created</small><strong>${formatDate(entry.createdAt, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</strong></span></div>
         <div class="timeline-label">History</div><p>${entry.history ? escapeHtml(entry.history) : "No history recorded for this entry."}</p>
+        <div class="timeline-label">Treatment History</div><p>${entry.treatmentHistory ? escapeHtml(entry.treatmentHistory) : "No treatment history recorded for this entry."}</p>
+        <div class="timeline-label">Operation Note</div><p>${entry.operationNote ? escapeHtml(entry.operationNote) : "No operation note recorded for this entry."}</p>
         <div class="timeline-label">Plan</div><p>${entry.plan ? escapeHtml(entry.plan) : "No plan recorded for this entry."}</p>
         <div class="timeline-label">Files for this entry</div>
         ${files.length ? `<div class="attachment-list">${files.map(renderAttachment).join("")}</div>` : `<p>No files attached to this diagnosis entry.</p>`}
@@ -7312,6 +7371,35 @@
   }
 
   function bindProfile() {
+    const patient = patients.find(function (item) { return item.id === state.patientId; });
+    const photoInput = document.getElementById("patient-photo");
+    if (patient && photoInput) {
+      photoInput.addEventListener("change", async function () {
+        const photo = photoInput.files[0];
+        if (!photo) return;
+        if (!photo.type.startsWith("image/") || photo.size > 5 * 1024 * 1024) {
+          toast("Choose an image file up to 5 MB for the profile picture.", true);
+          photoInput.value = "";
+          return;
+        }
+        try {
+          patient.photoId = patient.photoId || "patient-photo-" + patient.id;
+          await storeFile(patient.photoId, photo);
+          savePatients();
+          render();
+          toast("Patient profile picture updated.");
+        } catch (error) {
+          toast("Could not save the profile picture: " + error.message, true);
+        }
+      });
+      if (patient.photoId) getFile(patient.photoId).then(function (record) {
+        const image = document.querySelector("[data-profile-photo]");
+        if (!record || !image || !record.blob) return;
+        image.src = URL.createObjectURL(record.blob);
+        image.hidden = false;
+        document.querySelector("[data-profile-avatar]").classList.add("has-photo");
+      }).catch(function (error) { console.error("Could not load patient profile picture:", error); });
+    }
     const input = document.getElementById("profile-files");
     input.addEventListener("change", async function () {
       const files = Array.from(input.files);
@@ -7419,7 +7507,7 @@
     for (const file of files) {
       const ext = extension(file.name);
       if (!ALLOWED_EXTENSIONS.has(ext)) {
-        toast("Unsupported file: " + file.name + ". Choose DOC/DOCX, PDF, Excel/CSV, image, or video.", true);
+        toast("Unsupported file: " + file.name + ". Choose DOC/DOCX, PDF, PowerPoint, Excel/CSV, image, or video.", true);
         return false;
       }
       if (file.size > MAX_FILE_BYTES) {
@@ -7451,7 +7539,7 @@
         <div class="field full"><label for="entry-diagnosis">Diagnosis</label><input id="entry-diagnosis" name="diagnosis" maxlength="500" placeholder="Diagnosis or visit summary" /></div>
         <div class="field full"><label for="entry-plan">Plan</label><textarea id="entry-plan" name="plan" maxlength="3000" placeholder="Investigation, treatment or follow-up plan"></textarea></div>
         <div class="field full"><label for="entry-history">History / notes</label><textarea id="entry-history" name="history" maxlength="3000" placeholder="History and notes for this dated entry"></textarea></div>
-        <div class="field full"><label for="entry-files">Attachments</label><label class="upload-drop" for="entry-files"><span><strong>＋ Add files</strong><small>Up to 25 MB per file</small></span></label><input class="file-input" id="entry-files" type="file" multiple accept=".doc,.docx,.pdf,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.mp4,.webm,.mov,.avi" /><div id="entry-selected-files" class="selected-files">No files selected</div></div>
+        <div class="field full"><label for="entry-files">Attachments</label><label class="upload-drop" for="entry-files"><span><strong>＋ Add files</strong><small>Up to 25 MB per file</small></span></label><input class="file-input" id="entry-files" type="file" multiple accept=".doc,.docx,.pdf,.ppt,.pptx,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.bmp,.webp,.mp4,.webm,.mov,.avi" /><div id="entry-selected-files" class="selected-files">No files selected</div></div>
       </div><div class="form-footer"><button class="button secondary" data-action="close-entry" type="button">Cancel</button><button class="button" type="submit">Save entry</button></div></form></section></div>`;
     }
     if (state.modal.type === "preview") {
@@ -7664,6 +7752,68 @@
     });
   }
 
+  function renderAdminUsers() {
+    const users = getUsers();
+    return `<div class="page-heading"><div><span class="eyebrow">ADMINISTRATION</span><h1>Manage users</h1><p>Create accounts for people who need access to this workspace.</p></div></div>
+      <div class="admin-grid"><section class="surface admin-form-card"><h2>Add a user</h2><p class="muted">Email and password let this user sign in.</p><form id="user-form" class="form-grid">
+        <div class="field"><label for="new-name">Name</label><input id="new-name" name="name" required maxlength="100" placeholder="Full name" /></div>
+        <div class="field"><label for="new-email">Email</label><input id="new-email" name="email" type="email" required maxlength="254" placeholder="name@example.com" /></div>
+        <div class="field"><label for="new-password">Password</label><input id="new-password" name="password" type="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters" /></div>
+        <div class="field"><label for="new-role">Role</label><select id="new-role" name="role"><option value="User">User</option><option value="Administrator">Administrator</option></select></div>
+        <div class="field"><label for="new-image">Profile image <span class="muted">(optional)</span></label><input id="new-image" name="image" type="file" accept="image/png,image/jpeg,image/webp" /></div>
+        <div class="admin-notice">Accounts and profile images are stored in this browser only. Administrator accounts can manage users.</div>
+        <div><button class="button" type="submit">Create user</button></div>
+      </form></section><section class="surface admin-form-card"><div class="section-title"><div><h2>Workspace users</h2><p>${users.length} ${users.length === 1 ? "account" : "accounts"}</p></div></div>
+        ${users.length ? `<div class="user-list">${users.map(function (user) { const role = user.role === "Administrator" ? "Administrator" : "User"; const isSelf = user.id === state.user.id; return `<div class="user-row">${user.image ? `<img class="user-picture" src="${escapeHtml(user.image)}" alt="" />` : `<span class="avatar">${initials(user.name)}</span>`}<div class="user-row-copy"><strong>${escapeHtml(user.name)}</strong><span>${escapeHtml(user.email)}</span></div><div class="user-role-control">${isSelf ? `<span class="pill">${role} · You</span>` : `<select aria-label="Role for ${escapeHtml(user.name)}" data-role-select="${escapeHtml(user.id)}"><option value="User" ${role === "User" ? "selected" : ""}>User</option><option value="Administrator" ${role === "Administrator" ? "selected" : ""}>Administrator</option></select><button class="button secondary small" type="button" data-action="save-user-role" data-user-id="${escapeHtml(user.id)}">Save</button>`}</div></div>`; }).join("")}</div>` : `<div class="empty-state"><h3>No accounts yet</h3><p>Newly created users will appear here.</p></div>`}
+      </section></div>`;
+  }
+
+  function bindAdminUsers() {
+    const form = document.getElementById("user-form");
+    if (!form || state.user.role !== "Administrator") return;
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      if (!window.isSecureContext || !window.crypto || !window.crypto.subtle) {
+        toast("Secure password hashing is unavailable on this connection. Enable SSL and open the site with https://, then try again.", true);
+        return;
+      }
+      const data = new FormData(form);
+      const name = String(data.get("name")).trim();
+      const email = String(data.get("email")).trim().toLowerCase();
+      const password = String(data.get("password"));
+      const role = data.get("role") === "Administrator" ? "Administrator" : "User";
+      const users = getUsers();
+      if (email === "admin@oomptd.com" || users.some(function (user) { return user.email === email; })) { toast("An account with that email already exists.", true); return; }
+      const file = form.elements.image.files[0];
+      if (file && (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 500000)) { toast("Choose a PNG, JPEG, or WebP image smaller than 500 KB.", true); return; }
+      let image = "";
+      try { if (file) image = await new Promise(function (resolve, reject) { const reader = new FileReader(); reader.onload = function () { resolve(reader.result); }; reader.onerror = reject; reader.readAsDataURL(file); });
+        const salt = crypto.randomUUID();
+        const passwordHash = await hashPassword(password, salt);
+        users.push({ id: crypto.randomUUID(), name: name, email: email, role: role, salt: salt, passwordHash: passwordHash, image: image, createdAt: new Date().toISOString() });
+        saveUsers(users);
+        toast("User account created.");
+        render();
+      } catch (error) {
+        console.error("Could not create PMIS user:", error);
+        if (error && error.name === "QuotaExceededError") toast("Browser storage is full. Choose a smaller image or clear this site's stored data.", true);
+        else toast("Could not create this account. Confirm the site is open over HTTPS and browser storage is available.", true);
+      }
+    });
+    app.querySelectorAll('[data-action="save-user-role"]').forEach(function (button) {
+      button.addEventListener("click", function () {
+        const userId = button.dataset.userId;
+        if (userId === state.user.id) return;
+        const select = app.querySelector('[data-role-select="' + CSS.escape(userId) + '"]');
+        const users = getUsers();
+        const user = users.find(function (item) { return item.id === userId; });
+        if (!user || !select || (select.value !== "User" && select.value !== "Administrator")) return;
+        user.role = select.value;
+        try { saveUsers(users); toast("User role updated."); render(); }
+        catch (error) { toast("Could not save the role in this browser.", true); }
+      });
+    });
+  }
   function render() {
     if (!state.user) {
       renderLogin();
@@ -7673,7 +7823,8 @@
       dashboard: ["Overview", renderDashboard],
       patients: ["Patients", renderPatientList],
       "new-patient": ["New patient", renderNewPatient],
-      profile: ["Patient profile", renderProfile]
+      profile: ["Patient profile", renderProfile],
+      "admin-users": ["Manage users", state.user.role === "Administrator" ? renderAdminUsers : renderDashboard]
     };
     const page = pages[state.page] || pages.dashboard;
     shell(page[1](), page[0]);
@@ -7698,6 +7849,12 @@
   });
 
   demoAssetsPromise = ensureDemoAttachments();
-  restoreDemoSession();
-  render();
+  try {
+    seedInitialAdmin();
+    restoreDemoSession();
+    render();
+  } catch (error) {
+    console.error("Could not initialize PMIS accounts:", error);
+    renderLogin("Could not initialize browser storage. Enable storage for this site and reload.");
+  }
 }());
